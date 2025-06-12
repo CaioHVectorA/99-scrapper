@@ -33,17 +33,6 @@ export class ProjectAnalyzer {
 
       Analise o seguinte projeto e retorne uma análise completa:
       ${projectDescription}
-
-      Retorne a resposta no seguinte formato JSON:
-      {
-        "nota": number,
-        "orcamento": {
-          "min": number,
-          "max": number
-        },
-        "prazo": string,
-        "proposta": string
-      }
     `;
 
     try {
