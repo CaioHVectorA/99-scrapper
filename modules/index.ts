@@ -1,7 +1,16 @@
-import puppeteer, { Browser, executablePath } from "puppeteer";
+import {
+  Browser,
+  executablePath,
+  Puppeteer,
+  PuppeteerNode,
+  type LaunchOptions,
+} from "puppeteer";
+import stealthPlugin from "puppeteer-extra-plugin-stealth";
+import puppeteer from "puppeteer-extra";
 //@ts-ignore
 import PCR from "puppeteer-chromium-resolver";
 import { store } from "./store";
+import { titleToLink } from "./utils/title-to-link";
 
 const stats = await PCR();
 const runPromisesInSeries = (ps: (() => Promise<any>)[]) =>
@@ -24,18 +33,41 @@ interface Project {
     reviews: number;
   };
 }
-
+const stealth = stealthPlugin();
+stealth.enabledEvasions.delete("iframe.contentWindow");
+stealth.enabledEvasions.delete("media.codecs");
+puppeteer.use(stealth);
 export const scrape = async () => {
   console.log("Iniciando scraping!");
-  const browser = (await stats.puppeteer.launch({
-    headless: true,
+  const browser = (await puppeteer.launch({
+    headless: false,
     executablePath: stats.executablePath,
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
-  })) as Browser;
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: ["--start-maximized", "--no-sandbox", "--disable-setuid-sandbox"],
+  } satisfies LaunchOptions)) as Browser;
 
   const page = await browser.newPage();
   let allProjects: Project[] = [];
-
+  await page.goto("https://www.99freelas.com.br/login");
+  await sleep(2000);
+  // Clica no terceiro link de forma mais robusta
+  await page.waitForSelector("a");
+  const links = await page.$$("a");
+  if (links.length >= 3) {
+    await links[2].click();
+  } else {
+    throw new Error("Não foi possível encontrar o terceiro link para clicar.");
+  }
+  await sleep(2000);
+  await page.type("input", process.env.GOOGLE_EMAIL!, { delay: 100 });
+  await page.keyboard.press("Enter");
+  await sleep(2000);
+  await page.type("input", process.env.GOOGLE_PASS!, {
+    delay: 100,
+  });
+  await sleep(2000);
+  await page.keyboard.press("Enter");
+  await sleep(5000);
   // Função para extrair dados de uma página
   const extractPageData = async (pageNumber: number): Promise<Project[]> => {
     console.log(`Scraping página ${pageNumber}...`);
@@ -46,8 +78,9 @@ export const scrape = async () => {
     // Aguarda a lista de projetos carregar
     await page.waitForSelector(".result-item");
 
-    const projects = await page.evaluate(() => {
+    const projects = await page.evaluate(async () => {
       const items = document.querySelectorAll(".result-item");
+
       return Array.from(items).map((item) => {
         const id = item.getAttribute("data-id") || "";
         const title = item.querySelector(".title a")?.textContent?.trim() || "";
@@ -67,6 +100,15 @@ export const scrape = async () => {
           item.querySelector(".information b:nth-of-type(3)")?.textContent ||
             "0"
         );
+        const promise = async () => {
+          if (proposals < 3) return;
+          const projectPage = await browser.newPage();
+          await projectPage.goto(
+            `https://www.99freelas.com.br/project/bid/${titleToLink(
+              title
+            )}-${id}`
+          );
+        };
         const description =
           item.querySelector(".description")?.textContent?.trim() || "";
 
