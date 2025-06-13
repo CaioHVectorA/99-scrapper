@@ -19,7 +19,7 @@ const server = new Elysia().onStart(async () => {
         interested INTEGER,
         description TEXT,
         client TEXT,
-        createdAt TEXT
+        createdAt TEXT DEFAULT CURRENT_TIMESTAMP
     )`
   ).run();
 
@@ -38,7 +38,7 @@ const server = new Elysia().onStart(async () => {
   ).run();
 
   const result = await scrape();
-  store(result);
+  await store(result);
   await analyzeProjects();
   console.log("Scraping completed!");
 });
